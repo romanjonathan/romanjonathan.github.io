@@ -48,15 +48,6 @@
     line-height: 1.45em;
     color: #202122;
   }
-  .magnify {
-    position: absolute;
-    right: 2px;
-    top: 9px;
-    width: 1.3em;
-    height: 1.3em;
-    opacity: 0.65;
-  }
-  .magnify svg { width: 100%; height: 100%; display: block; }
 
   #progress {
     position: absolute; top: 0; left: 0; height: 4px;
@@ -67,10 +58,10 @@
     position: absolute; color: #999; font-size: 2vw;
     letter-spacing: 0.05em;
   }
-  #hint {
+  /* #hint {
     position: absolute; top: 18px; right: 22px;
     color: #c8ccd1; font-size: 14px;
-  }
+  } */
 </style>
 </head>
 <body>
@@ -85,14 +76,9 @@
     <div class="thumbcaption">
       <span id="caption"></span>
       <span class="magnify" title="Expand">
-        <svg viewBox="0 0 20 20" fill="none" stroke="#54595d" stroke-width="1.6">
-          <path d="M7 3H3v4M13 3h4v4M7 17H3v-4M13 17h4v-4" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
       </span>
     </div>
   </div>
-
-  <div id="hint">space / click = next&nbsp;&nbsp;·&nbsp;&nbsp;f = fullscreen</div>
 </div>
 
 <script>
