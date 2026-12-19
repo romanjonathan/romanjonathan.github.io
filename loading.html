@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Wikipedia, Out of Context</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; height: 100%; width: 100%;
+    background: #fff;
+    font-family: sans-serif, Arial, Helvetica, "Liberation Sans";
+    overflow: hidden;
+  }
+  #stage {
+    width: 100vw; height: 100vh;
+    display: flex; align-items: center; justify-content: center;
+  }
+
+  /* --- Wikipedia-style thumbnail frame --- */
+  .thumb {
+    background: #fff;
+    border: 1px solid #a2a9b1;
+    padding: 7px 7px 2px 7px;
+    display: inline-block;
+    opacity: 0;
+    transition: opacity 0.6s ease-in-out;
+    max-width: 68vw;
+  }
+  .thumb.show { opacity: 1; }
+  .thumbimage-wrap {
+    line-height: 0;
+  }
+  #img {
+    display: block;
+    max-width: 68vw;
+    max-height: 62vh;
+    width: auto;
+    height: auto;
+    object-fit: contain;
+    border: 1px solid #c8ccd1;
+    background: #fff;
+  }
+  .thumbcaption {
+    position: relative;
+    text-align: left;
+    padding: 7px 24px 8px 4px;
+    font-size: clamp(16px, 1.65vw, 26px);
+    line-height: 1.45em;
+    color: #202122;
+  }
+  .magnify {
+    position: absolute;
+    right: 2px;
+    top: 9px;
+    width: 1.3em;
+    height: 1.3em;
+    opacity: 0.65;
+  }
+  .magnify svg { width: 100%; height: 100%; display: block; }
+
+  #progress {
+    position: absolute; top: 0; left: 0; height: 4px;
+    background: #3366cc;
+    width: 0%;
+  }
+  #loading {
+    position: absolute; color: #999; font-size: 2vw;
+    letter-spacing: 0.05em;
+  }
+  #hint {
+    position: absolute; top: 18px; right: 22px;
+    color: #c8ccd1; font-size: 14px;
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="progress"></div>
+  <div id="loading">loading…</div>
+
+  <div class="thumb" id="thumb">
+    <div class="thumbimage-wrap">
+      <img id="img" alt="">
+    </div>
+    <div class="thumbcaption">
+      <span id="caption"></span>
+      <span class="magnify" title="Expand">
+        <svg viewBox="0 0 20 20" fill="none" stroke="#54595d" stroke-width="1.6">
+          <path d="M7 3H3v4M13 3h4v4M7 17H3v-4M13 17h4v-4" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </span>
+    </div>
+  </div>
+
+  <div id="hint">space / click = next&nbsp;&nbsp;·&nbsp;&nbsp;f = fullscreen</div>
+</div>
+
+<script>
+const SLIDE_SECONDS = 30;
+const thumb = document.getElementById('thumb');
+const img = document.getElementById('img');
+const caption = document.getElementById('caption');
+const loading = document.getElementById('loading');
+const progress = document.getElementById('progress');
+
+let timer = null;
+let advancing = false;
+
+function buildCaption(data) {
+  let text = '';
+  if (data.description) {
+    text = data.description.charAt(0).toUpperCase() + data.description.slice(1);
+  } else if (data.extract) {
+    text = data.extract.split(/(?<=[.!?])\s/)[0];
+  }
+  if (!text) text = data.title || '';
+  if (text.length > 160) text = text.slice(0, 157) + '…';
+  return text;
+}
+
+async function fetchCandidate() {
+  const res = await fetch('https://en.wikipedia.org/api/rest_v1/page/random/summary');
+  if (!res.ok) throw new Error('bad response');
+  const data = await res.json();
+  if (!data.thumbnail || !data.thumbnail.source) return null;
+  if (data.type === 'disambiguation') return null;
+  const src = data.originalimage && data.originalimage.width < 2200
+    ? data.originalimage.source
+    : data.thumbnail.source.replace(/\/\d+px-/, '/1600px-');
+  return { src, caption: buildCaption(data) };
+}
+
+async function findNext(maxTries = 12) {
+  for (let i = 0; i < maxTries; i++) {
+    try {
+      const candidate = await fetchCandidate();
+      if (candidate) return candidate;
+    } catch (e) { /* try again */ }
+  }
+  return null;
+}
+
+function preload(src) {
+  return new Promise((resolve, reject) => {
+    const probe = new Image();
+    probe.onload = () => resolve();
+    probe.onerror = reject;
+    probe.src = src;
+  });
+}
+
+function startProgressBar() {
+  progress.style.transition = 'none';
+  progress.style.width = '0%';
+  void progress.offsetWidth;
+  progress.style.transition = `width ${SLIDE_SECONDS}s linear`;
+  progress.style.width = '100%';
+}
+
+async function showNext() {
+  if (advancing) return;
+  advancing = true;
+  clearTimeout(timer);
+
+  const candidate = await findNext();
+  if (!candidate) { advancing = false; return; }
+
+  try {
+    await preload(candidate.src);
+  } catch (e) {
+    advancing = false;
+    showNext();
+    return;
+  }
+
+  thumb.classList.remove('show');
+  loading.style.display = 'none';
+
+  setTimeout(() => {
+    img.src = candidate.src;
+    caption.textContent = candidate.caption;
+    requestAnimationFrame(() => {
+      thumb.classList.add('show');
+      startProgressBar();
+    });
+    advancing = false;
+    timer = setTimeout(showNext, SLIDE_SECONDS * 1000);
+  }, 300);
+}
+
+document.addEventListener('keydown', (e) => {
+  if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); showNext(); }
+  if (e.key === 'f' || e.key === 'F') {
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen();
+    else document.exitFullscreen();
+  }
+});
+document.getElementById('stage').addEventListener('click', showNext);
+
+showNext();
+</script>
+</body>
+</html>
